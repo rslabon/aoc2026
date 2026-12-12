@@ -1,4 +1,4 @@
-from itertools import product
+from collections import deque
 
 buttons = ["9", "*9", "/2", "1->9", "oct", "bksp"]
 buttons = ["4", "*9", "6", "/2", "1->9", "*7", "0->9", "oct", "bksp"]
@@ -48,33 +48,52 @@ def bksp(display_value):
     return int(s[0:-1])
 
 
-def push(display_value, buttons):
-    for b in buttons:
-        if b.startswith("*"):
-            display_value = multiple(display_value, b)
-        elif b.startswith("/"):
-            display_value = divide(display_value, b)
-        elif "->" in b:
-            display_value = replace(display_value, b)
-        elif b == "oct":
-            display_value = octal(display_value)
-        elif b == "bksp":
-            display_value = bksp(display_value)
-        else:
-            display_value = number(display_value, b)
-
-    # print("".join([f"[{b}]" for b in buttons]), display_value)
+def apply(display_value, b):
+    if b.startswith("*"):
+        display_value = multiple(display_value, b)
+    elif b.startswith("/"):
+        display_value = divide(display_value, b)
+    elif "->" in b:
+        display_value = replace(display_value, b)
+    elif b == "oct":
+        display_value = octal(display_value)
+    elif b == "bksp":
+        display_value = bksp(display_value)
+    else:
+        display_value = number(display_value, b)
 
     return display_value
 
 
-def part1():
+def push(display_value, available_buttons, at_most=3):
+    q = deque([(display_value, [])])
     numbers = set()
-    for i in range(4):
-        for x in product(buttons, repeat=i):
-            numbers.add(push(0, x))
+    while q:
+        display_value, buttons = q.popleft()
 
-    print(sum(numbers))
+        if display_value in numbers:
+            continue
+
+        if len(buttons) <= at_most:
+            numbers.add(display_value)
+        else:
+            continue
+
+        for b in available_buttons:
+            new_display_value = apply(display_value, b)
+            if len(f"{new_display_value}") <= 4:
+                q.append((new_display_value, buttons + [b]))
+
+    return numbers
+
+
+def part1():
+    print(sum(push(0, buttons)))
+
+
+def part2():
+    print(sum(push(0, buttons, float("inf"))))
 
 
 part1()
+part2()
