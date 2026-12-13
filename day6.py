@@ -119,13 +119,13 @@ def connected(id, ids, lights):
     return list(set(connected_ids).intersection(ids))
 
 
-def find_perimeter_ids(id, ids, lights, path=deque([])):
-    path.append(id)
+def find_perimeter_ids(id, ids, lights, perimeter_ids=deque([])):
+    perimeter_ids.append(id)
     for other_id in connected(id, ids, lights):
-        if other_id not in path:
-            find_perimeter_ids(other_id, ids, lights, path)
+        if other_id not in perimeter_ids:
+            find_perimeter_ids(other_id, ids, lights, perimeter_ids)
 
-    return path
+    return perimeter_ids
 
 
 def rotate(grid):
