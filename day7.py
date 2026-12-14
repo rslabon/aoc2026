@@ -1,4 +1,5 @@
 import re
+from collections import defaultdict
 
 data = """
 A is at 10606,13707
@@ -11,84 +12,280 @@ F is at 9960,13817
 D is between E and B
 """
 
+data = """
+X is -117,+134 from PSV
+KNHJVG is -117,+134 from PSV
+DV is -297,-110 from KNHJVG
+CGSJ is +18,+363 from DV
+CGSJ is at 9960,13817
+"""
+
+data = """
+C is between A and B
+B is at 100,100
+C is at 75,75
+"""
+
 with open("./resources/day7.txt") as f:
     data = f.read()
 
 
+def resolve(location, ref_id):
+    x, y = None, None
+    if ref_id in locations:
+        for quantum_location in locations[ref_id]:
+            try:
+                x, y = quantum_location.resolve()
+            except:
+                continue
+    else:
+        for quantum_location in thesame_locations[location]:
+            if quantum_location != location:
+                try:
+                    x, y = quantum_location.resolve()
+                except:
+                    continue
+
+    if x is None or y is None:
+        raise "cannot resolve!!!"
+
+    return x, y
+
+
 class Location:
-    def __init__(self, x, y):
+    def __init__(self, name, x, y):
+        self.name = name
         self.x = x
         self.y = y
 
-    def resolve(self, locations):
+    def is_resolve(self):
+        return True
+
+    def is_same_as(self, location):
+        return False
+
+    def resolved(self):
+        pass
+
+    def resolve(self):
+        if self.name in locations:
+            for l in locations[self.name]:
+                l.x = self.x
+                l.y = self.y
+                l.resolved()
+
         return self.x, self.y
 
     def __repr__(self) -> str:
-        return f"{self.x},{self.y}"
+        return f"{self.name} {self.x},{self.y}"
 
 
 class RefLocation:
-    def __init__(self, dx, dy, location_id):
+    def __init__(self, name, dx, dy, ref_name):
+        self.name = name
         self.dx = dx
         self.dy = dy
-        self.location_id = location_id
+        self.ref_name = ref_name
         self.x = None
         self.y = None
 
-    def resolve(self, locations):
-        if self.x is not None:
+    def is_resolve(self):
+        return self.x is not None and self.y is not None
+
+    def is_same_as(self, location):
+        if isinstance(location, RefLocation):
+            return self.dx == location.dx and self.dy == location.dy and self.ref_name == location.ref_name
+
+        return False
+
+    def resolved(self):
+        for l in locations[self.ref_name]:
+            if l.is_resolve():
+                continue
+
+            l.x = self.x - self.dx
+            l.y = self.x - self.dy
+            l.resolved()
+
+        if not locations[self.ref_name]:
+            l = Location(self.ref_name, self.x - self.dx, self.x - self.dy)
+            locations[self.ref_name].append(l)
+
+        if self.name in locations:
+            for l in locations[self.name]:
+                if l.is_resolve():
+                    continue
+
+                l.x = self.x
+                l.y = self.y
+                l.resolved()
+
+        for l in thesame_locations[self]:
+            if l.is_resolve():
+                continue
+
+            l.x = self.x
+            l.y = self.y
+            l.resolved()
+
+    def resolve(self):
+        if self.is_resolve():
             return self.x, self.y
 
-        x, y = locations[self.location_id].resolve(locations)
+        x, y = resolve(self, self.ref_name)
+
         self.x = x + self.dx
         self.y = y + self.dy
+
+        self.resolved()
         return self.x, self.y
 
     def __repr__(self) -> str:
-        return f"ref {self.dx},{self.dy} from {self.location_id} = {self.x},{self.y}"
+        return f"{self.name} ref {self.dx},{self.dy} from {self.ref_name} = {self.x},{self.y}"
 
 
 class BetweenLocation:
-    def __init__(self, location_id1, location_id2):
-        self.location_id1 = location_id1
-        self.location_id2 = location_id2
+    def __init__(self, name, ref_name1, ref_name2):
+        self.name = name
+        self.ref_name1 = ref_name1
+        self.ref_name2 = ref_name2
         self.x = None
         self.y = None
 
-    def resolve(self, locations):
-        if self.x is not None:
+    def is_resolve(self):
+        return self.x is not None and self.y is not None
+
+    def is_same_as(self, location):
+        if isinstance(location, BetweenLocation):
+            return self.ref_name1 == location.ref_name1 and self.ref_name2 == location.ref_name2
+
+        return False
+
+    def fill(self, l1, l2, l1_name, l2_name):
+        if l1 and not l2:
+            if not locations[l2_name]:
+                l = Location(l2_name, l1.x + 2 * (self.x - l1.x), l1.y + 2 * (self.y - l1.y))
+                locations[l2_name].append(l)
+            else:
+                for l in locations[l2_name]:
+                    l.x = l.x + 2 * (self.x - l1.x)
+                    l.y = l.y + 2 * (self.y - l1.y)
+                    l.resolved()
+
+        if not l1 and l2:
+            if not locations[l1_name]:
+                l = Location(l1_name, 2 * (l2.x - self.x), 2 * (l2.y - self.y))
+                locations[l1_name].append(l)
+            else:
+                for l in locations[l1_name]:
+                    l.x = 2 * (l2.x - self.x)
+                    l.y = 2 * (l2.y - self.y)
+                    l.resolved()
+
+    def resolved(self):
+        for l1 in locations[self.ref_name1]:
+            if l1.is_resolve():
+                if not locations[self.ref_name2]:
+                    self.fill(l1, None, self.ref_name1, self.ref_name2)
+                else:
+                    for l2 in locations[self.ref_name2]:
+                        if not l2.is_resolve():
+                            self.fill(l1, l2, self.ref_name1, self.ref_name2)
+
+        for l2 in locations[self.ref_name2]:
+            if l2.is_resolve():
+                if not locations[self.ref_name1]:
+                    self.fill(None, l2, self.ref_name1, self.ref_name2)
+                else:
+                    for l1 in locations[self.ref_name1]:
+                        if not l1.is_resolve():
+                            self.fill(l1, l2, self.ref_name1, self.ref_name2)
+
+        if self.name in locations:
+            for l in locations[self.name]:
+                if l.is_resolve():
+                    continue
+
+                l.x = self.x
+                l.y = self.y
+                l.resolved()
+
+        for l in thesame_locations[self]:
+            if l.is_resolve():
+                continue
+
+            l.x = self.x
+            l.y = self.y
+            l.resolved()
+
+    def resolve(self):
+        if self.is_resolve():
             return self.x, self.y
 
-        x1, y1 = locations[self.location_id1].resolve(locations)
-        x2, y2 = locations[self.location_id2].resolve(locations)
+        x1, y1 = resolve(self, self.ref_name1)
+        x2, y2 = resolve(self, self.ref_name2)
+
         self.x = (x1 + x2) // 2
         self.y = (y1 + y2) // 2
+
+        self.resolved()
         return self.x, self.y
 
     def __repr__(self) -> str:
-        return f"between {self.location_id1} and {self.location_id2} = {self.x},{self.y}"
+        return f"{self.name} between {self.ref_name1} and {self.ref_name2} = {self.x},{self.y}"
 
 
-locations = {}
+locations = defaultdict(lambda: [])
+all_locations = []
 for line in data.strip().split("\n"):
     found = re.findall(r"(\w+) is at (\d+),(\d+)", line)
     if found:
-        locations[found[0][0]] = Location(int(found[0][1]), int(found[0][2]))
+        name = found[0][0]
+        x = int(found[0][1])
+        y = int(found[0][2])
+        location = Location(name, x, y)
+        locations[name].append(location)
+        all_locations.append(location)
         continue
 
     found = re.findall(r"(\w+) is ([-+]\d+),([-+]\d+) from (\w+)", line)
     if found:
-        locations[found[0][0]] = RefLocation(int(found[0][1]), int(found[0][2]), found[0][3])
+        name = found[0][0]
+        dx = int(found[0][1])
+        dy = int(found[0][2])
+        ref = found[0][3]
+        location = RefLocation(name, dx, dy, ref)
+        locations[found[0][0]].append(location)
+        all_locations.append(location)
         continue
 
     found = re.findall(r"(\w+) is between (\w+) and (\w+)", line)
     if found:
-        locations[found[0][0]] = BetweenLocation(found[0][1], found[0][2])
+        name = found[0][0]
+        ref1 = found[0][1]
+        ref2 = found[0][2]
+        location = BetweenLocation(name, ref1, ref2)
+        locations[name].append(location)
+        all_locations.append(location)
         continue
+
+thesame_locations = defaultdict(lambda: [])
+for l1 in all_locations:
+    for l2 in all_locations:
+        if l1.is_same_as(l2):
+            if l2 not in thesame_locations[l1]:
+                thesame_locations[l1].append(l2)
+            if l1 not in thesame_locations[l2]:
+                thesame_locations[l2].append(l1)
 
 
 def part1():
-    print(locations["SHOVEL"].resolve(locations))
+    print(locations["SHOVEL"][0].resolve())
 
 
-part1()
+def part2():
+    print(locations["X"][0].resolve())
+
+
+# part1()
+part2()
