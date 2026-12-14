@@ -30,10 +30,10 @@ with open("./resources/day7.txt") as f:
     data = f.read()
 
 
-def resolve(location, ref_id):
+def resolve(location, ref_name):
     x, y = None, None
-    if ref_id in locations:
-        for quantum_location in locations[ref_id]:
+    if ref_name in locations:
+        for quantum_location in locations[ref_name]:
             try:
                 x, y = quantum_location.resolve()
             except:
@@ -58,7 +58,7 @@ class Location:
         self.x = x
         self.y = y
 
-    def is_resolve(self):
+    def is_resolved(self):
         return True
 
     def is_same_as(self, location):
@@ -89,7 +89,7 @@ class RefLocation:
         self.x = None
         self.y = None
 
-    def is_resolve(self):
+    def is_resolved(self):
         return self.x is not None and self.y is not None
 
     def is_same_as(self, location):
@@ -100,7 +100,7 @@ class RefLocation:
 
     def resolved(self):
         for l in locations[self.ref_name]:
-            if l.is_resolve():
+            if l.is_resolved():
                 continue
 
             l.x = self.x - self.dx
@@ -113,7 +113,7 @@ class RefLocation:
 
         if self.name in locations:
             for l in locations[self.name]:
-                if l.is_resolve():
+                if l.is_resolved():
                     continue
 
                 l.x = self.x
@@ -121,7 +121,7 @@ class RefLocation:
                 l.resolved()
 
         for l in thesame_locations[self]:
-            if l.is_resolve():
+            if l.is_resolved():
                 continue
 
             l.x = self.x
@@ -129,7 +129,7 @@ class RefLocation:
             l.resolved()
 
     def resolve(self):
-        if self.is_resolve():
+        if self.is_resolved():
             return self.x, self.y
 
         x, y = resolve(self, self.ref_name)
@@ -152,7 +152,7 @@ class BetweenLocation:
         self.x = None
         self.y = None
 
-    def is_resolve(self):
+    def is_resolved(self):
         return self.x is not None and self.y is not None
 
     def is_same_as(self, location):
@@ -184,26 +184,26 @@ class BetweenLocation:
 
     def resolved(self):
         for l1 in locations[self.ref_name1]:
-            if l1.is_resolve():
+            if l1.is_resolved():
                 if not locations[self.ref_name2]:
                     self.fill(l1, None, self.ref_name1, self.ref_name2)
                 else:
                     for l2 in locations[self.ref_name2]:
-                        if not l2.is_resolve():
+                        if not l2.is_resolved():
                             self.fill(l1, l2, self.ref_name1, self.ref_name2)
 
         for l2 in locations[self.ref_name2]:
-            if l2.is_resolve():
+            if l2.is_resolved():
                 if not locations[self.ref_name1]:
                     self.fill(None, l2, self.ref_name1, self.ref_name2)
                 else:
                     for l1 in locations[self.ref_name1]:
-                        if not l1.is_resolve():
+                        if not l1.is_resolved():
                             self.fill(l1, l2, self.ref_name1, self.ref_name2)
 
         if self.name in locations:
             for l in locations[self.name]:
-                if l.is_resolve():
+                if l.is_resolved():
                     continue
 
                 l.x = self.x
@@ -211,7 +211,7 @@ class BetweenLocation:
                 l.resolved()
 
         for l in thesame_locations[self]:
-            if l.is_resolve():
+            if l.is_resolved():
                 continue
 
             l.x = self.x
@@ -219,7 +219,7 @@ class BetweenLocation:
             l.resolved()
 
     def resolve(self):
-        if self.is_resolve():
+        if self.is_resolved():
             return self.x, self.y
 
         x1, y1 = resolve(self, self.ref_name1)
