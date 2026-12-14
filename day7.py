@@ -64,7 +64,7 @@ class Location:
     def is_same_as(self, location):
         return False
 
-    def resolved(self):
+    def propagate(self):
         pass
 
     def resolve(self):
@@ -72,7 +72,7 @@ class Location:
             for l in locations[self.name]:
                 l.x = self.x
                 l.y = self.y
-                l.resolved()
+                l.propagate()
 
         return self.x, self.y
 
@@ -98,14 +98,14 @@ class RefLocation:
 
         return False
 
-    def resolved(self):
+    def propagate(self):
         for l in locations[self.ref_name]:
             if l.is_resolved():
                 continue
 
             l.x = self.x - self.dx
             l.y = self.x - self.dy
-            l.resolved()
+            l.propagate()
 
         if not locations[self.ref_name]:
             l = Location(self.ref_name, self.x - self.dx, self.x - self.dy)
@@ -118,7 +118,7 @@ class RefLocation:
 
                 l.x = self.x
                 l.y = self.y
-                l.resolved()
+                l.propagate()
 
         for l in thesame_locations[self]:
             if l.is_resolved():
@@ -126,7 +126,7 @@ class RefLocation:
 
             l.x = self.x
             l.y = self.y
-            l.resolved()
+            l.propagate()
 
     def resolve(self):
         if self.is_resolved():
@@ -137,7 +137,7 @@ class RefLocation:
         self.x = x + self.dx
         self.y = y + self.dy
 
-        self.resolved()
+        self.propagate()
         return self.x, self.y
 
     def __repr__(self) -> str:
@@ -170,7 +170,7 @@ class BetweenLocation:
                 for l in locations[l2_name]:
                     l.x = l.x + 2 * (self.x - l1.x)
                     l.y = l.y + 2 * (self.y - l1.y)
-                    l.resolved()
+                    l.propagate()
 
         if not l1 and l2:
             if not locations[l1_name]:
@@ -180,9 +180,9 @@ class BetweenLocation:
                 for l in locations[l1_name]:
                     l.x = 2 * (l2.x - self.x)
                     l.y = 2 * (l2.y - self.y)
-                    l.resolved()
+                    l.propagate()
 
-    def resolved(self):
+    def propagate(self):
         for l1 in locations[self.ref_name1]:
             if l1.is_resolved():
                 if not locations[self.ref_name2]:
@@ -208,7 +208,7 @@ class BetweenLocation:
 
                 l.x = self.x
                 l.y = self.y
-                l.resolved()
+                l.propagate()
 
         for l in thesame_locations[self]:
             if l.is_resolved():
@@ -216,7 +216,7 @@ class BetweenLocation:
 
             l.x = self.x
             l.y = self.y
-            l.resolved()
+            l.propagate()
 
     def resolve(self):
         if self.is_resolved():
@@ -228,7 +228,7 @@ class BetweenLocation:
         self.x = (x1 + x2) // 2
         self.y = (y1 + y2) // 2
 
-        self.resolved()
+        self.propagate()
         return self.x, self.y
 
     def __repr__(self) -> str:
