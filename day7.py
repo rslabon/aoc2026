@@ -185,7 +185,7 @@ class BetweenLocation:
                     l.y = 2 * (l2.y - self.y)
                     l.propagate()
 
-    def propagate(self):
+    def reverse_engineer_value(self):
         for l1 in locations[self.ref_name1]:
             if l1.is_resolved():
                 if not locations[self.ref_name2]:
@@ -203,6 +203,9 @@ class BetweenLocation:
                     for l1 in locations[self.ref_name1]:
                         if not l1.is_resolved():
                             self.reverse_engineer_values(l1, l2, self.ref_name1, self.ref_name2)
+
+    def propagate(self):
+        self.reverse_engineer_value()
 
         if self.name in locations:
             for l in locations[self.name]:
