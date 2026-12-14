@@ -98,7 +98,7 @@ class RefLocation:
 
         return False
 
-    def propagate(self):
+    def reverse_engineer_value(self):
         for l in locations[self.ref_name]:
             if l.is_resolved():
                 continue
@@ -110,6 +110,9 @@ class RefLocation:
         if not locations[self.ref_name]:
             l = Location(self.ref_name, self.x - self.dx, self.x - self.dy)
             locations[self.ref_name].append(l)
+
+    def propagate(self):
+        self.reverse_engineer_value()
 
         if self.name in locations:
             for l in locations[self.name]:
@@ -161,7 +164,7 @@ class BetweenLocation:
 
         return False
 
-    def fill(self, l1, l2, l1_name, l2_name):
+    def reverse_engineer_values(self, l1, l2, l1_name, l2_name):
         if l1 and not l2:
             if not locations[l2_name]:
                 l = Location(l2_name, l1.x + 2 * (self.x - l1.x), l1.y + 2 * (self.y - l1.y))
@@ -186,20 +189,20 @@ class BetweenLocation:
         for l1 in locations[self.ref_name1]:
             if l1.is_resolved():
                 if not locations[self.ref_name2]:
-                    self.fill(l1, None, self.ref_name1, self.ref_name2)
+                    self.reverse_engineer_values(l1, None, self.ref_name1, self.ref_name2)
                 else:
                     for l2 in locations[self.ref_name2]:
                         if not l2.is_resolved():
-                            self.fill(l1, l2, self.ref_name1, self.ref_name2)
+                            self.reverse_engineer_values(l1, l2, self.ref_name1, self.ref_name2)
 
         for l2 in locations[self.ref_name2]:
             if l2.is_resolved():
                 if not locations[self.ref_name1]:
-                    self.fill(None, l2, self.ref_name1, self.ref_name2)
+                    self.reverse_engineer_values(None, l2, self.ref_name1, self.ref_name2)
                 else:
                     for l1 in locations[self.ref_name1]:
                         if not l1.is_resolved():
-                            self.fill(l1, l2, self.ref_name1, self.ref_name2)
+                            self.reverse_engineer_values(l1, l2, self.ref_name1, self.ref_name2)
 
         if self.name in locations:
             for l in locations[self.name]:
