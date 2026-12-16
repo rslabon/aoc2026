@@ -6,14 +6,16 @@ facts = {}
 rules_to_names = defaultdict(lambda: set())
 rules_to_apply = defaultdict(lambda: set())
 name_to_rules = defaultdict(lambda: set())
+apply_rules = set()
 
 
 def reset():
-    global facts, rules_to_names, rules_to_apply, name_to_rules
+    global facts, rules_to_names, rules_to_apply, name_to_rules, apply_rules
     facts = {}
     rules_to_names = defaultdict(lambda: set())
     rules_to_apply = defaultdict(lambda: set())
     name_to_rules = defaultdict(lambda: set())
+    apply_rules = set()
 
 
 def plus(p1, p2):
@@ -36,69 +38,77 @@ def fact_for(name):
             facts[other_name] = facts[name]
 
 
-def apply_from(name, dx, dy, ref_name, seen):
-    # print(f"APPLY IS FROM {name} {ref_name}", seen)
+def apply_from(name, dx, dy, ref_name):
     if name in facts:
         fact_for(name)
-        return
+        return True
+    if ref_name not in facts:
+        return False
 
-    rx, ry = where_is(ref_name, seen)
+    rx, ry = where_is(ref_name)
     facts[name] = (rx + dx, ry + dy)
     fact_for(name)
+    return True
 
 
 def is_from(name, dx, dy, ref_name):
     rule = (dx, dy, ref_name)
     name_to_rules[name].add(rule)
     rules_to_names[rule].add(name)
-    rules_to_apply[rule].add(
-        (f"{name} is {dx, dy} from {ref_name}", lambda seen: apply_from(name, dx, dy, ref_name, seen))
-    )
+    apply_rule = (name, lambda: apply_from(name, dx, dy, ref_name))
+    apply_rules.add(apply_rule)
+    rules_to_apply[rule].add(apply_rule)
 
     reverse_rule = (-dx, -dy, name)
     name_to_rules[ref_name].add(reverse_rule)
     rules_to_names[reverse_rule].add(ref_name)
-    rules_to_apply[reverse_rule].add(
-        (f"{ref_name} is {-dx, -dy} from {name}", lambda seen: apply_from(ref_name, -dx, -dy, name, seen))
-    )
+    apply_reverse_rule = (ref_name, lambda: apply_from(ref_name, -dx, -dy, name))
+    apply_rules.add(apply_reverse_rule)
+    rules_to_apply[reverse_rule].add(apply_reverse_rule)
 
 
-def apply_between(name, ref_name1, ref_name2, seen):
-    # print(f"APPLY BETWEEN {name} {ref_name1} and {ref_name2}", seen)
+def apply_between(name, ref_name1, ref_name2):
     if name in facts:
         fact_for(name)
-        return
+        return True
+    if ref_name1 not in facts or ref_name2 not in facts:
+        return False
 
-    rx1, ry1 = where_is(ref_name1, seen)
-    rx2, ry2 = where_is(ref_name2, seen)
+    rx1, ry1 = where_is(ref_name1)
+    rx2, ry2 = where_is(ref_name2)
     facts[name] = ((rx1 + rx2) // 2, (ry1 + ry2) // 2)
     fact_for(name)
+    return True
 
 
-def apply_reverse_between1(name, ref_name1, ref_name2, seen):
-    # print(f"APPLY REV BETWEEN1 {name} - {ref_name1} and {ref_name2}", seen)
+def apply_reverse_between1(name, ref_name1, ref_name2):
     # A = C - B - C
     if ref_name1 in facts:
         fact_for(ref_name1)
-        return
+        return True
+    if name not in facts or ref_name2 not in facts:
+        return False
 
-    C = where_is(name, seen)
-    B = where_is(ref_name2, seen)
+    C = where_is(name)
+    B = where_is(ref_name2)
     facts[ref_name1] = minus(C, minus(B, C))
     fact_for(ref_name1)
+    return True
 
 
-def apply_reverse_between2(name, ref_name1, ref_name2, seen):
-    # print(f"APPLY REV BETWEEN2 {name} - {ref_name1} and {ref_name2}", seen)
+def apply_reverse_between2(name, ref_name1, ref_name2):
     # B = C + C - A
     if ref_name2 in facts:
         fact_for(ref_name2)
-        return
+        return True
+    if name not in facts or ref_name1 not in facts:
+        return False
 
-    C = where_is(name, seen)
-    A = where_is(ref_name1, seen)
+    C = where_is(name)
+    A = where_is(ref_name1)
     facts[ref_name2] = plus(C, minus(C, A))
     fact_for(ref_name2)
+    return True
 
 
 def is_between(name, ref_name1, ref_name2):
@@ -108,61 +118,53 @@ def is_between(name, ref_name1, ref_name2):
     rule = (ref_name1, ref_name2)
     name_to_rules[name].add(rule)
     rules_to_names[rule].add(name)
-    rules_to_apply[rule].add(
-        (f"{name} = ({ref_name1} + {ref_name2}) / 2", lambda seen: apply_between(name, ref_name1, ref_name2, seen))
-    )
+    apply_rule = (name, lambda: apply_between(name, ref_name1, ref_name2))
+    apply_rules.add(apply_rule)
+    rules_to_apply[rule].add(apply_rule)
 
     # A = C - B - C
     reverse_rule1 = (f"{name} - {ref_name2} - {name}")
     name_to_rules[ref_name1].add(reverse_rule1)
     rules_to_names[reverse_rule1].add(ref_name1)
-    rules_to_apply[reverse_rule1].add(
-        (f"{ref_name1} = {name} - {ref_name2} - {name}",
-         lambda seen: apply_reverse_between1(name, ref_name1, ref_name2, seen))
-    )
+    apply_reverse_rule1 = (ref_name1, lambda: apply_reverse_between1(name, ref_name1, ref_name2))
+    apply_rules.add(apply_reverse_rule1)
+    rules_to_apply[reverse_rule1].add(apply_reverse_rule1)
 
     # B = C + C - A
     reverse_rule2 = (f"{name} + {name} - {ref_name1}")
     name_to_rules[ref_name2].add(reverse_rule2)
     rules_to_names[reverse_rule2].add(ref_name2)
-    rules_to_apply[reverse_rule2].add(
-        (f"{ref_name2} = {name} + {name} - {ref_name1}",
-         lambda seen: apply_reverse_between2(name, ref_name1, ref_name2, seen))
-    )
+    apply_reverse_rule2 = (ref_name2, lambda: apply_reverse_between2(name, ref_name1, ref_name2))
+    apply_rules.add(apply_reverse_rule2)
+    rules_to_apply[reverse_rule2].add(apply_reverse_rule2)
 
 
-def establish_facts_of(name, seen=[]):
-    # print(f"enter where is {name}", seen)
-    if name in facts:
-        # print(f"finish where is {name} = {facts[name]}")
-        return
+def establish_facts():
+    global apply_rules
 
-    if name in name_to_rules:
-        # print(f"rules {name} - {name_to_rules[name]}")
-        for rule in name_to_rules[name]:
-            # print(f"available rule {rule} for {name} = {[n[0] for n in rules_to_apply[rule]]}")
-            for apply_name, apply in rules_to_apply[rule]:
-                # print(f"use apply {apply_name}", rule, name, seen)
-                if apply_name not in seen:
-                    seen = seen + [apply_name]
-                    # print(f"trying apply {apply_name}", rule, name, seen)
-                    try:
-                        apply(seen)
-                    except:
-                        seen = seen[0:-1]
-                        pass
+    while apply_rules:
+        applied = set()
+        for name, apply in apply_rules:
+            if apply():
+                print("DONE", name)
+                applied.add((name, apply))
 
-    print(f"DONE {name}", seen)
+        if not applied:
+            return
+
+        apply_rules = apply_rules - applied
 
 
-def where_is(name, seen=[]):
+def where_is(name):
     if name in facts:
         return facts[name]
 
-    establish_facts_of(name, seen)
+    establish_facts()
 
     if name not in facts:
-        # print(facts)
+        print(facts)
+        print("*"*50)
+        print(apply_rules)
         raise Exception("not in facts!")
 
     return facts[name]
@@ -212,13 +214,6 @@ class TestStringMethods(unittest.TestCase):
         is_from("B", 1, 2, "A")
 
         self.assertEqual((101, 102), where_is("B"))
-
-    def test_is_between(self):
-        is_at("A", 10, 10)
-        is_at("B", 50, 50)
-        is_between("C", "A", "B")
-
-        self.assertEqual((30, 30), where_is("C"))
 
     def test_is_between(self):
         is_at("A", 10, 10)
