@@ -31,11 +31,12 @@ def is_at(name, x, y):
 
 
 def fact_for(name):
-    # print(f"fact for {name}")
+    print(f"fact for {name} = {facts[name]}")
     for rule in name_to_rules[name]:
         for other_name in rules_to_names[rule]:
-            # print(f"fact for {other_name}")
-            facts[other_name] = facts[name]
+            if name != other_name:
+                print(f"the same fact for {name} -> {other_name}")
+                facts[other_name] = facts[name]
 
 
 def apply_from(name, dx, dy, ref_name):
@@ -43,6 +44,7 @@ def apply_from(name, dx, dy, ref_name):
         fact_for(name)
         return True
     if ref_name not in facts:
+        print(f"{name} is from {ref_name} MISSING")
         return False
 
     rx, ry = where_is(ref_name)
@@ -72,6 +74,7 @@ def apply_between(name, ref_name1, ref_name2):
         fact_for(name)
         return True
     if ref_name1 not in facts or ref_name2 not in facts:
+        print(f"{name} is between {ref_name1} {ref_name1 in facts} - {ref_name2} {ref_name1 in facts}")
         return False
 
     rx1, ry1 = where_is(ref_name1)
@@ -87,6 +90,7 @@ def apply_reverse_between1(name, ref_name1, ref_name2):
         fact_for(ref_name1)
         return True
     if name not in facts or ref_name2 not in facts:
+        print(f"{ref_name1} is reverse between1 {name} {name in facts} - {ref_name2} {ref_name2 in facts}")
         return False
 
     C = where_is(name)
@@ -102,6 +106,7 @@ def apply_reverse_between2(name, ref_name1, ref_name2):
         fact_for(ref_name2)
         return True
     if name not in facts or ref_name1 not in facts:
+        print(f"{ref_name2} is reverse between2 {name} {name in facts} - {ref_name1} {ref_name1 in facts}")
         return False
 
     C = where_is(name)
@@ -143,6 +148,7 @@ def establish_facts():
     global apply_rules
 
     while apply_rules:
+        print(f"=" * 50)
         applied = set()
         for name, apply in apply_rules:
             if apply():
@@ -163,8 +169,8 @@ def where_is(name):
 
     if name not in facts:
         print(facts)
-        print("*"*50)
-        print(apply_rules)
+        # print("*" * 50)
+        # print(apply_rules)
         raise Exception("not in facts!")
 
     return facts[name]
@@ -198,6 +204,8 @@ def load(data):
             ref2 = found[0][2]
             is_between(name, ref1, ref2)
             continue
+
+        raise "parse error!"
 
 
 class TestStringMethods(unittest.TestCase):
