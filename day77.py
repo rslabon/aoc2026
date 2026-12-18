@@ -2,8 +2,8 @@ import re
 import unittest
 from collections import defaultdict
 
-facts = {}
-rfacts = defaultdict(lambda: set())
+name_to_fact = {}
+fact_to_names = defaultdict(lambda: set())
 rules_to_names = defaultdict(lambda: set())
 rules_to_apply = defaultdict(lambda: set())
 name_to_rules = defaultdict(lambda: set())
@@ -13,9 +13,9 @@ missing = set()
 
 
 def reset():
-    global facts, rules_to_names, rules_to_apply, name_to_rules, apply_rules, rules, rfacts
-    facts = {}
-    rfacts = defaultdict(lambda: set())
+    global name_to_fact, rules_to_names, rules_to_apply, name_to_rules, apply_rules, rules, fact_to_names
+    name_to_fact = {}
+    fact_to_names = defaultdict(lambda: set())
     rules_to_names = defaultdict(lambda: set())
     rules_to_apply = defaultdict(lambda: set())
     name_to_rules = defaultdict(lambda: set())
@@ -32,30 +32,30 @@ def minus(p1, p2):
 
 
 def is_at(name, x, y):
-    facts[name] = (x, y)
-    rfacts[(x, y)].add(name)
+    name_to_fact[name] = (x, y)
+    fact_to_names[(x, y)].add(name)
     for other_name in alternative_names(name):
-        rfacts[(x, y)].add(other_name)
+        fact_to_names[(x, y)].add(other_name)
 
     fact_for(name)
 
 
 def fact_for(name):
     for other_name in alternative_names(name):
-        facts[other_name] = facts[name]
+        name_to_fact[other_name] = name_to_fact[name]
 
 
 def apply_from(name, dx, dy, ref_name):
-    if name in facts:
+    if name in name_to_fact:
         fact_for(name)
         return False
 
-    if ref_name not in facts:
-        missing.add(f"{name} [X {name in facts}] is from {ref_name} MISSING")
-        # alternative_name = alternative_facts(ref_name)
-        # if alternative_name:
-        #     is_from(name, dx, dy, alternative_name)
+    if ref_name not in name_to_fact:
+        alternative_name = alternative_name_from_facts(ref_name)
+        if alternative_name:
+            return apply_from(name, dx, dy, alternative_name)
 
+        missing.add(f"{name} [X {name in name_to_fact}] is {(dx,dy)} from {ref_name} MISSING")
         return False
 
     rx, ry = where_is(ref_name)
@@ -93,25 +93,49 @@ def alternative_names(name, names=None):
             if other_name != name and other_name not in names:
                 names.add(other_name)
 
+    points = [name_to_fact[n] for n in names | {name} if n in name_to_fact]
+    for point in points:
+        names |= fact_to_names[point]
+
     return names - {name}
 
 
-def alternative_facts(name):
+def alternative_name_from_facts(name):
     for other_name in alternative_names(name):
-        if other_name in facts:
+        if other_name in name_to_fact:
             return other_name
 
     return None
 
 
 def apply_betweenC(C, A, B):
-    if C in facts:
+    # C = (A + B) / 2
+    if C in name_to_fact:
         fact_for(C)
         return False
 
-    if A not in facts or not B in facts:
+    if A not in name_to_fact or not B in name_to_fact:
+        alternative_A = alternative_name_from_facts(A)
+        alternative_B = alternative_name_from_facts(B)
+
+        if A not in name_to_fact and alternative_A and B in name_to_fact:
+            return apply_reverse_betweenA(C, alternative_A, B)
+        elif A in name_to_fact and B not in name_to_fact and alternative_B:
+            return apply_reverse_betweenA(C, A, alternative_B)
+        elif A not in name_to_fact and alternative_A and B not in name_to_fact and alternative_B:
+            return apply_reverse_betweenA(C, alternative_A, alternative_B)
+
+        between_rules = [r for r in name_to_rules[C] if len(r) == 2]
+        for r1 in between_rules:
+            for r2 in between_rules:
+                if r1 == r2:
+                    continue
+                if r1[0] == r2[0] and r1[1] != r2[1]:
+                    if r1[1] not in name_to_fact and r2[1] in name_to_fact:
+                        is_at(r1[1], name_to_fact[r2[1]][0], name_to_fact[r2[1]][1])
+
         missing.add(
-            f"{C} [X {C in facts}] is between {A} - {B} {A in facts} {B in facts}")
+            f"{C} [X {C in name_to_fact}] is between {A} - {B} {A in name_to_fact} {B in name_to_fact}")
         return False
 
     rx1, ry1 = where_is(A)
@@ -137,23 +161,23 @@ def apply_betweenC(C, A, B):
 
 def apply_reverse_betweenA(C, A, B):
     # A = 2 * C - B
-    if A in facts:
+    if A in name_to_fact:
         fact_for(A)
         return False
 
-    if C not in facts or B not in facts:
+    if C not in name_to_fact or B not in name_to_fact:
+        alternative_C = alternative_name_from_facts(C)
+        alternative_B = alternative_name_from_facts(B)
+
+        if C not in name_to_fact and alternative_C and B in name_to_fact:
+            return apply_reverse_betweenA(alternative_C, A, B)
+        elif C in name_to_fact and B not in name_to_fact and alternative_B:
+            return apply_reverse_betweenA(C, A, alternative_B)
+        elif C not in name_to_fact and alternative_C and B not in name_to_fact and alternative_B:
+            return apply_reverse_betweenA(alternative_C, A, alternative_B)
+
         missing.add(
-            f"{A} [X {A in facts}] is reverse between1 {C} - {B} {C in facts} {B in facts}")
-
-        # alternative_name = alternative_facts(C)
-        # alternative_name2 = alternative_facts(B)
-        # if alternative_name and alternative_name2:
-        #     is_betweenA(alternative_name, A, alternative_name2)
-        # elif alternative_name:
-        #     is_betweenA(alternative_name, A, B)
-        # elif alternative_name2:
-        #     is_betweenA(C, A, alternative_name2)
-
+            f"{A} [X {A in name_to_fact}] is reverse between1 {C} - {B} {C in name_to_fact} {B in name_to_fact}")
         return False
 
     C = where_is(C)
@@ -165,13 +189,23 @@ def apply_reverse_betweenA(C, A, B):
 
 def apply_reverse_betweenB(C, A, B):
     # B = 2 * C - A
-    if B in facts:
+    if B in name_to_fact:
         fact_for(B)
         return False
 
-    if C not in facts or A not in facts:
+    if C not in name_to_fact or A not in name_to_fact:
+        alternative_C = alternative_name_from_facts(C)
+        alternative_A = alternative_name_from_facts(A)
+
+        if C not in name_to_fact and alternative_C and A in name_to_fact:
+            return apply_reverse_betweenA(alternative_C, A, B)
+        elif C in name_to_fact and A not in name_to_fact and alternative_A:
+            return apply_reverse_betweenA(C, alternative_A, B)
+        elif C not in name_to_fact and alternative_C and A not in name_to_fact and alternative_A:
+            return apply_reverse_betweenA(alternative_C, alternative_A, B)
+
         missing.add(
-            f"{B} [X {B in facts}] is reverse between2 {C} - {A} {C in facts} {A in facts}")
+            f"{B} [X {B in name_to_fact}] is reverse between2 {C} - {A} {C in name_to_fact} {A in name_to_fact}")
         return False
 
     C = where_is(C)
@@ -209,7 +243,7 @@ def is_betweenC(C, A, B):
 
 
 def is_betweenA(C, A, B):
-    reverse_rule = (f"2 * {C} - {B}")
+    reverse_rule = (f"{A} = 2 * {C} - {B}")
     if (A, reverse_rule) in rules:
         return
 
@@ -223,7 +257,7 @@ def is_betweenA(C, A, B):
 
 
 def is_betweenB(C, A, B):
-    reverse_rule = (f"2 * {C} - {A}")
+    reverse_rule = (f"{B} = 2 * {C} - {A}")
     if (B, reverse_rule) in rules:
         return
 
@@ -253,29 +287,42 @@ def establish_facts():
 
         print("NEW", len(new_apply_rules))
         print("APPLIED", len(applied))
-        print("FACTS", len(facts.keys()))
+        print("FACTS", len(name_to_fact.keys()))
 
-        if not applied:
+        if not applied and not new_apply_rules:
             for m in sorted(missing):
                 print(m)
+
             # for m in sorted([f"{r} {r[0] in facts}" for r in rules]):
             #     print(m)
+            # print(name_to_fact)
             return
 
 
+def debug():
+    from_rules = [rule for rule in rules if len(rule) == 4]
+    from_rules = [rule for rule in from_rules if rule[0] not in name_to_fact]
+    # print(from_rules)
+
+    between_rules = [rule for rule in rules if len(rule) == 3]
+    between_rules = [rule for rule in between_rules if rule[0] not in name_to_fact]
+    # print(between_rules)
+
+
 def where_is(name):
-    if name in facts:
-        return facts[name]
+    if name in name_to_fact:
+        return name_to_fact[name]
 
     establish_facts()
 
-    if name not in facts:
-        # print(facts)
+    if name not in name_to_fact:
+        print(name_to_fact)
         # print("*" * 50)
         # print(apply_rules)
+        # debug()
         raise Exception("not in facts!")
 
-    return facts[name]
+    return name_to_fact[name]
 
 
 def load(data):
@@ -405,12 +452,23 @@ class TestStringMethods(unittest.TestCase):
         B is -1,-1 from X
         C is -1,-1 from X
         B is at 50,50
+        D is at 99,99
+        E is at 99,99
+        MCB is -10,-123 from DDSB
+        MCB is -10,-123 from QBR
+        VVWWS is between CC and QK
+        VVWWS is between KJPGR and QK
+        VVWWS is between QK and WQ
         """)
 
         self.assertEqual({"B", "C"}, alternative_names("A"))
         self.assertEqual({"A", "B"}, alternative_names("C"))
         self.assertEqual({"A", "C"}, alternative_names("B"))
         self.assertEqual(set(), alternative_names("X"))
+        self.assertEqual({"E"}, alternative_names("D"))
+        self.assertEqual({"D"}, alternative_names("E"))
+        self.assertEqual({"DDSB"}, alternative_names("QBR"))
+        self.assertEqual({"KJPGR"}, alternative_names("QK"))
 
         self.assertEqual((50, 50), where_is("A"))
         self.assertEqual((50, 50), where_is("B"))
@@ -431,6 +489,26 @@ class TestStringMethods(unittest.TestCase):
         load(data)
 
         self.assertEqual((10185, 13797), where_is("SHOVEL"))
+
+    def test_between_the_same(self):
+        data = """
+        BDB is between PBQ and WHHKSS
+        BDB is between QJPCB and PBQ
+        WHHKSS is at 100,100
+        """
+        load(data)
+
+        self.assertEqual((100, 100), where_is("QJPCB"))
+
+    def test_between_the_same2(self):
+        data = """
+        VVWWS [X False] is between CC - QK True False
+        VVWWS [X False] is between KJPGR - QK True False
+        VVWWS [X False] is between QK - WQ False True
+        """
+        load(data)
+
+        self.assertEqual((100, 100), where_is("QJPCB"))
 
     def test_part1(self):
         with open("./resources/day7.txt") as f:
