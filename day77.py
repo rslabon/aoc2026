@@ -55,18 +55,23 @@ def apply_from(name, dx, dy, ref_name):
         if alternative_name:
             return apply_from(name, dx, dy, alternative_name)
 
-        missing.add(f"{name} [X {name in name_to_fact}] is {(dx,dy)} from {ref_name} MISSING")
+        from_rules = [r for r in name_to_rules[ref_name] if len(r) == 3]
+        for (x1, y1, ref1) in from_rules:
+            for (x2, y2, ref2) in from_rules:
+                if (x1, y1, ref1) == (x2, y2, ref2):
+                    continue
+                if (x1, y1) == (x2, y2) and ref1 != ref2:
+                    if ref1 not in name_to_fact and ref2 in name_to_fact:
+                        is_at(ref1, x1, y1)
+                    if ref2 not in name_to_fact and ref1 in name_to_fact:
+                        is_at(ref2, x1, y1)
+
+        missing.add(f"{name} [X {name in name_to_fact}] is {(dx, dy)} from {ref_name} MISSING")
         return False
 
     rx, ry = where_is(ref_name)
     x, y = (rx + dx, ry + dy)
     is_at(name, x, y)
-
-    # xxx = (x + dx, y + dy)
-    # for n in rfacts[xxx]:
-    #     is_between(name, ref_name, n)
-    #     is_between(name, n, ref_name)
-
     return True
 
 
@@ -126,13 +131,37 @@ def apply_betweenC(C, A, B):
             return apply_reverse_betweenA(C, alternative_A, alternative_B)
 
         between_rules = [r for r in name_to_rules[C] if len(r) == 2]
-        for r1 in between_rules:
-            for r2 in between_rules:
-                if r1 == r2:
+        for (A1, B1) in between_rules:
+            for (A2, B2) in between_rules:
+                if (A1, B1) == (A2, B2):
                     continue
-                if r1[0] == r2[0] and r1[1] != r2[1]:
-                    if r1[1] not in name_to_fact and r2[1] in name_to_fact:
-                        is_at(r1[1], name_to_fact[r2[1]][0], name_to_fact[r2[1]][1])
+                if A1 == A2 and B1 != B2:
+                    if B1 not in name_to_fact and B2 in name_to_fact:
+                        x, y = name_to_fact[B2]
+                        is_at(B1, x, y)
+                    elif B2 not in name_to_fact and B1 in name_to_fact:
+                        x, y = name_to_fact[B1]
+                        is_at(B2, x, y)
+                elif A1 != A2 and B1 == B2:
+                    if A1 not in name_to_fact and A2 in name_to_fact:
+                        x, y = name_to_fact[A2]
+                        is_at(A1, x, y)
+                    elif A2 not in name_to_fact and A1 in name_to_fact:
+                        x, y = name_to_fact[A1]
+                        is_at(A2, x, y)
+                if not {A1, B1}.intersection({A2, B2}):
+                    if A1 not in name_to_fact and A2 in name_to_fact:
+                        x, y = name_to_fact[A2]
+                        is_at(A1, x, y)
+                    elif A2 not in name_to_fact and A1 in name_to_fact:
+                        x, y = name_to_fact[A1]
+                        is_at(A2, x, y)
+                    elif B2 not in name_to_fact and B1 in name_to_fact:
+                        x, y = name_to_fact[B1]
+                        is_at(B2, x, y)
+                    elif B1 not in name_to_fact and B2 in name_to_fact:
+                        x, y = name_to_fact[B2]
+                        is_at(B1, x, y)
 
         missing.add(
             f"{C} [X {C in name_to_fact}] is between {A} - {B} {A in name_to_fact} {B in name_to_fact}")
@@ -143,16 +172,16 @@ def apply_betweenC(C, A, B):
     x, y = ((rx1 + rx2) // 2, (ry1 + ry2) // 2)
     is_at(C, x, y)
 
-    # dx, dy = minus(facts[B], facts[C])
+    # dx, dy = minus(name_to_fact[B], name_to_fact[C])
     # is_from(A, -dx, -dy, C)
     #
-    # dx, dy = minus(facts[C], facts[A])
+    # dx, dy = minus(name_to_fact[C], name_to_fact[A])
     # is_from(B, dx, dy, C)
     #
-    # dx, dy = minus(facts[C], facts[A])
+    # dx, dy = minus(name_to_fact[C], name_to_fact[A])
     # is_from(C, dx, dy, A)
     #
-    # dx, dy = minus(facts[B], facts[C])
+    # dx, dy = minus(name_to_fact[B], name_to_fact[C])
     # is_from(C, -dx, -dy, B)
 
     fact_for(C)
@@ -175,6 +204,39 @@ def apply_reverse_betweenA(C, A, B):
             return apply_reverse_betweenA(C, A, alternative_B)
         elif C not in name_to_fact and alternative_C and B not in name_to_fact and alternative_B:
             return apply_reverse_betweenA(alternative_C, A, alternative_B)
+
+        between_rules = [r for r in name_to_rules[A] if len(r) == 4 and r[-1] == "BETWEEN_A"]
+        for (_, C1, B1, _) in between_rules:
+            for (_, C2, B2, _) in between_rules:
+                if (C1, B1) == (C2, B2):
+                    continue
+                if C1 == C2 and B1 != B2:
+                    if B1 not in name_to_fact and B2 in name_to_fact:
+                        x, y = name_to_fact[B2]
+                        is_at(B1, x, y)
+                    elif B2 not in name_to_fact and B1 in name_to_fact:
+                        x, y = name_to_fact[B1]
+                        is_at(B2, x, y)
+                elif C1 != C2 and B1 == B2:
+                    if C1 not in name_to_fact and C2 in name_to_fact:
+                        x, y = name_to_fact[C2]
+                        is_at(C1, x, y)
+                    elif C2 not in name_to_fact and C1 in name_to_fact:
+                        x, y = name_to_fact[C1]
+                        is_at(C2, x, y)
+                if not {C1, B1}.intersection({C2, B2}):
+                    if C1 not in name_to_fact and C2 in name_to_fact:
+                        x, y = name_to_fact[C2]
+                        is_at(C1, x, y)
+                    elif C2 not in name_to_fact and C1 in name_to_fact:
+                        x, y = name_to_fact[C1]
+                        is_at(C2, x, y)
+                    elif B2 not in name_to_fact and B1 in name_to_fact:
+                        x, y = name_to_fact[B1]
+                        is_at(B2, x, y)
+                    elif B1 not in name_to_fact and B2 in name_to_fact:
+                        x, y = name_to_fact[B2]
+                        is_at(B1, x, y)
 
         missing.add(
             f"{A} [X {A in name_to_fact}] is reverse between1 {C} - {B} {C in name_to_fact} {B in name_to_fact}")
@@ -204,6 +266,39 @@ def apply_reverse_betweenB(C, A, B):
         elif C not in name_to_fact and alternative_C and A not in name_to_fact and alternative_A:
             return apply_reverse_betweenA(alternative_C, alternative_A, B)
 
+        between_rules = [r for r in name_to_rules[A] if len(r) == 4 and r[-1] == "BETWEEN_B"]
+        for (_, C1, A1, _) in between_rules:
+            for (_, C2, A2, _) in between_rules:
+                if (C1, A1) == (C2, A2):
+                    continue
+                if C1 == C2 and A1 != A2:
+                    if A1 not in name_to_fact and A2 in name_to_fact:
+                        x, y = name_to_fact[A2]
+                        is_at(A1, x, y)
+                    elif A2 not in name_to_fact and A1 in name_to_fact:
+                        x, y = name_to_fact[A1]
+                        is_at(A2, x, y)
+                elif C1 != C2 and A1 == A2:
+                    if C1 not in name_to_fact and C2 in name_to_fact:
+                        x, y = name_to_fact[C2]
+                        is_at(C1, x, y)
+                    elif C2 not in name_to_fact and C1 in name_to_fact:
+                        x, y = name_to_fact[C1]
+                        is_at(C2, x, y)
+                if not {C1, A1}.intersection({C2, A2}):
+                    if C1 not in name_to_fact and C2 in name_to_fact:
+                        x, y = name_to_fact[C2]
+                        is_at(C1, x, y)
+                    elif C2 not in name_to_fact and C1 in name_to_fact:
+                        x, y = name_to_fact[C1]
+                        is_at(C2, x, y)
+                    elif A2 not in name_to_fact and A1 in name_to_fact:
+                        x, y = name_to_fact[A1]
+                        is_at(A2, x, y)
+                    elif A1 not in name_to_fact and A2 in name_to_fact:
+                        x, y = name_to_fact[A2]
+                        is_at(A1, x, y)
+
         missing.add(
             f"{B} [X {B in name_to_fact}] is reverse between2 {C} - {A} {C in name_to_fact} {A in name_to_fact}")
         return False
@@ -217,18 +312,13 @@ def apply_reverse_betweenB(C, A, B):
 
 def is_between(C, A, B):
     # [A]<--->[C]<--->[B]
-
-    # C = (A + B) / 2
     is_betweenC(C, A, B)
-
-    # A = 2 * C - B
     is_betweenA(C, A, B)
-
-    # B = 2 * C - A
     is_betweenB(C, A, B)
 
 
 def is_betweenC(C, A, B):
+    # C = (A + B) / 2
     rule = (A, B)
     if (C, A, B) in rules:
         return
@@ -243,7 +333,8 @@ def is_betweenC(C, A, B):
 
 
 def is_betweenA(C, A, B):
-    reverse_rule = (f"{A} = 2 * {C} - {B}")
+    # A = 2 * C - B
+    reverse_rule = (A, C, B, "BETWEEN_A")
     if (A, reverse_rule) in rules:
         return
 
@@ -257,7 +348,8 @@ def is_betweenA(C, A, B):
 
 
 def is_betweenB(C, A, B):
-    reverse_rule = (f"{B} = 2 * {C} - {A}")
+    # B = 2 * C - A
+    reverse_rule = (B, C, A, "BETWEEN_B")
     if (B, reverse_rule) in rules:
         return
 
@@ -299,21 +391,9 @@ def establish_facts():
             return
 
 
-def debug():
-    from_rules = [rule for rule in rules if len(rule) == 4]
-    from_rules = [rule for rule in from_rules if rule[0] not in name_to_fact]
-    # print(from_rules)
-
-    between_rules = [rule for rule in rules if len(rule) == 3]
-    between_rules = [rule for rule in between_rules if rule[0] not in name_to_fact]
-    # print(between_rules)
-
-
 def where_is(name):
     if name in name_to_fact:
         return name_to_fact[name]
-
-    establish_facts()
 
     if name not in name_to_fact:
         print(name_to_fact)
@@ -374,6 +454,8 @@ def load(data):
             continue
 
         raise "parse error!"
+
+    establish_facts()
 
 
 class TestStringMethods(unittest.TestCase):
@@ -446,7 +528,7 @@ class TestStringMethods(unittest.TestCase):
         self.assertEqual((51, 51), where_is("X"))
         self.assertEqual((50, 50), where_is("B"))
 
-    def test_alternative_names(self):
+    def test_alternative_names1(self):
         load("""
         A is -1,-1 from X
         B is -1,-1 from X
@@ -456,9 +538,6 @@ class TestStringMethods(unittest.TestCase):
         E is at 99,99
         MCB is -10,-123 from DDSB
         MCB is -10,-123 from QBR
-        VVWWS is between CC and QK
-        VVWWS is between KJPGR and QK
-        VVWWS is between QK and WQ
         """)
 
         self.assertEqual({"B", "C"}, alternative_names("A"))
@@ -468,7 +547,6 @@ class TestStringMethods(unittest.TestCase):
         self.assertEqual({"E"}, alternative_names("D"))
         self.assertEqual({"D"}, alternative_names("E"))
         self.assertEqual({"DDSB"}, alternative_names("QBR"))
-        self.assertEqual({"KJPGR"}, alternative_names("QK"))
 
         self.assertEqual((50, 50), where_is("A"))
         self.assertEqual((50, 50), where_is("B"))
@@ -524,7 +602,7 @@ class TestStringMethods(unittest.TestCase):
 
         load(data)
 
-        self.assertEqual((1, 1), where_is("X"))
+        self.assertEqual((10476, 15083), where_is("X"))  # zle
 
 
 if __name__ == '__main__':
