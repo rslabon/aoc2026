@@ -1,5 +1,6 @@
 import re
-from collections import defaultdict
+
+from ortools.linear_solver import pywraplp
 
 data = """
 A is at 10606,13707
@@ -12,310 +13,106 @@ F is at 9960,13817
 D is between E and B
 """
 
-data = """
-X is -117,+134 from PSV
-KNHJVG is -117,+134 from PSV
-DV is -297,-110 from KNHJVG
-CGSJ is +18,+363 from DV
-CGSJ is at 9960,13817
-"""
-
-data = """
-C is between A and B
-B is at 100,100
-C is at 75,75
-"""
-
 with open("./resources/day7.txt") as f:
     data = f.read()
 
-
-def resolve(location, ref_name):
-    x, y = None, None
-    if ref_name in locations:
-        for quantum_location in locations[ref_name]:
-            x, y = quantum_location.resolve()
-            break
-
-    return x, y
+points = {}
 
 
-class Location:
-    def __init__(self, name, x, y):
-        self.name = name
-        self.x = x
-        self.y = y
+def point(name, model):
+    if name in points:
+        return points[name]
 
-    def setXY(self, x, y):
-        pass
+    points[name] = (
+        model.NumVar(-20_000, 20_000, f"{name}_x"),
+        model.NumVar(-20_000, 20_000, f"{name}_y"),
+    )
+    return points[name]
 
-    def is_resolved(self):
-        return True
+def fix_tolerance(value):
+    if abs(value - round(value)) < 1e-7:
+        value = round(value)
 
-    def is_same_as(self, location):
-        return False
+    return value
 
-    def reverse_engineer_value(self):
-        pass
+def where_is(search_name):
+    global points
+    points = {}
 
-    def propagate(self):
-        pass
+    facts = parse_facts()
+    model = pywraplp.Solver.CreateSolver("GLOP")
+    if model is None:
+        raise RuntimeError("Could not create the GLOP solver.")
 
-    def resolve(self):
-        return self.x, self.y
-
-    def __eq__(self, other):
-        if type(other) is type(self):
-            return self.name == other.name
+    for fact in facts:
+        kind = fact[0]
+        if kind == "at":
+            _, name, x, y = fact
+            px, py = point(name, model)
+            model.Add(px == x)
+            model.Add(py == y)
+        elif kind == "from":
+            _, name, dx, dy, ref = fact
+            px, py = point(name, model)
+            rx, ry = point(ref, model)
+            model.Add(px == rx + dx)
+            model.Add(py == ry + dy)
+        elif kind == "between":
+            _, name, ref1, ref2 = fact
+            px, py = point(name, model)
+            ax, ay = point(ref1, model)
+            bx, by = point(ref2, model)
+            model.Add(2 * px == ax + bx)
+            model.Add(2 * py == ay + by)
         else:
-            return False
+            raise Exception(f"Unknown kind: {kind}")
 
-    def __hash__(self):
-        return hash(self.name)
-
-    def __repr__(self) -> str:
-        return f"{self.name} {self.x},{self.y}"
-
-
-class RefLocation:
-    def __init__(self, name, dx, dy, ref_name):
-        self.name = name
-        self.dx = dx
-        self.dy = dy
-        self.ref_name = ref_name
-        self.x = None
-        self.y = None
-
-    def setXY(self, x, y):
-        if self.is_resolved():
-            return
-
-        self.x = x
-        self.y = y
-        self.reverse_engineer_value()
-        self.propagate()
-
-    def is_resolved(self):
-        return self.x is not None and self.y is not None
-
-    def is_same_as(self, location):
-        if isinstance(location, RefLocation):
-            return self.dx == location.dx and self.dy == location.dy and self.ref_name == location.ref_name
-
-        return False
-
-    def reverse_engineer_value(self):
-        for l in locations[self.ref_name]:
-            if l.is_resolved():
-                continue
-
-            l.setXY(self.x - self.dx, self.y - self.dy)
-
-        if not locations[self.ref_name]:
-            l = Location(self.ref_name, self.x - self.dx, self.y - self.dy)
-            locations[self.ref_name].append(l)
-
-    def propagate(self):
-        pass
-
-    def resolve(self):
-        if self.is_resolved():
-            return self.x, self.y
-
-        x, y = resolve(self, self.ref_name)
-        self.setXY(x + self.dx, y + self.dy)
-        return self.x, self.y
-
-    def __eq__(self, other):
-        if type(other) is type(self):
-            return self.name == other.name
-        else:
-            return False
-
-    def __hash__(self):
-        return hash(self.name)
-
-    def __repr__(self) -> str:
-        return f"{self.name} ref {self.dx},{self.dy} from {self.ref_name} = {self.x},{self.y}"
+    status = model.Solve()
+    if status in (pywraplp.Solver.OPTIMAL, pywraplp.Solver.FEASIBLE):
+        x, y = points[search_name]
+        return fix_tolerance(x.solution_value()), fix_tolerance(y.solution_value())
+    else:
+        raise RuntimeError(f"No solution found (solver status {status}).")
 
 
-class BetweenLocation:
-    def __init__(self, name, ref_name1, ref_name2):
-        self.name = name
-        self.ref_name1 = ref_name1
-        self.ref_name2 = ref_name2
-        self.x = None
-        self.y = None
+def parse_facts():
+    facts = []
+    for line in data.strip().split("\n"):
+        found = re.findall(r"(\w+) is at (\d+),(\d+)", line)
+        if found:
+            name = found[0][0]
+            x = int(found[0][1])
+            y = int(found[0][2])
+            facts.append(("at", name, x, y))
+            continue
 
-    def setXY(self, x, y):
-        if self.is_resolved():
-            return
+        found = re.findall(r"(\w+) is ([-+]\d+),([-+]\d+) from (\w+)", line)
+        if found:
+            name = found[0][0]
+            dx = int(found[0][1])
+            dy = int(found[0][2])
+            ref = found[0][3]
+            facts.append(("from", name, dx, dy, ref))
+            continue
 
-        self.x = x
-        self.y = y
-        self.reverse_engineer_value()
-        self.propagate()
+        found = re.findall(r"(\w+) is between (\w+) and (\w+)", line)
+        if found:
+            name = found[0][0]
+            ref1 = found[0][1]
+            ref2 = found[0][2]
+            facts.append(("between", name, ref1, ref2))
+            continue
 
-    def is_resolved(self):
-        return self.x is not None and self.y is not None
-
-    def is_same_as(self, location):
-        if isinstance(location, BetweenLocation):
-            return self.ref_name1 == location.ref_name1 and self.ref_name2 == location.ref_name2
-
-        return False
-
-    def reverse_engineer_values(self, l1, l2, l1_name, l2_name):
-        if l1 and not l2:
-            if not locations[l2_name]:
-                l = Location(l2_name, l1.x + 2 * (self.x - l1.x), l1.y + 2 * (self.y - l1.y))
-                locations[l2_name].append(l)
-            else:
-                for l in locations[l2_name]:
-                    x = l.x + 2 * (self.x - l1.x)
-                    y = l.y + 2 * (self.y - l1.y)
-                    l.setXY(x, y)
-
-        if not l1 and l2:
-            if not locations[l1_name]:
-                l = Location(l1_name, 2 * (l2.x - self.x), 2 * (l2.y - self.y))
-                locations[l1_name].append(l)
-            else:
-                for l in locations[l1_name]:
-                    x = 2 * (l2.x - self.x)
-                    y = 2 * (l2.y - self.y)
-                    l.setXY(x, y)
-
-    def reverse_engineer_value(self):
-        for l1 in locations[self.ref_name1]:
-            if l1.is_resolved():
-                if not locations[self.ref_name2]:
-                    self.reverse_engineer_values(l1, None, self.ref_name1, self.ref_name2)
-                else:
-                    for l2 in locations[self.ref_name2]:
-                        if not l2.is_resolved():
-                            self.reverse_engineer_values(l1, l2, self.ref_name1, self.ref_name2)
-
-        for l2 in locations[self.ref_name2]:
-            if l2.is_resolved():
-                if not locations[self.ref_name1]:
-                    self.reverse_engineer_values(None, l2, self.ref_name1, self.ref_name2)
-                else:
-                    for l1 in locations[self.ref_name1]:
-                        if not l1.is_resolved():
-                            self.reverse_engineer_values(l1, l2, self.ref_name1, self.ref_name2)
-
-    def propagate(self):
-        pass
-
-    def resolve(self):
-        if self.is_resolved():
-            return self.x, self.y
-
-        x1, y1 = resolve(self, self.ref_name1)
-        x2, y2 = resolve(self, self.ref_name2)
-
-        self.setXY((x1 + x2) // 2, (y1 + y2) // 2)
-        return self.x, self.y
-
-    def __eq__(self, other):
-        if type(other) is type(self):
-            return self.name == other.name
-        else:
-            return False
-
-    def __hash__(self):
-        return hash(self.name)
-
-    def __repr__(self) -> str:
-        return f"{self.name} between {self.ref_name1} and {self.ref_name2} = {self.x},{self.y}"
-
-
-class TheSameLocation:
-    def __init__(self, location):
-        self.x = x
-        self.y = y
-        self.locations = {location}
-
-    def is_resolved(self):
-        return self.x and self.y
-
-    def is_same_as(self, location):
-        return False
-
-    def reverse_engineer_value(self):
-        for l in self.locations:
-            l.reverse_engineer_value()
-
-    def propagate(self):
-        pass
-
-    def join(self, location):
-        if not isinstance(location, TheSameLocation):
-            raise "cannot join!!!"
-
-        self.locations = self.locations | location.locations
-
-    def setXY(self, x, y):
-        if self.is_resolved():
-            return
-
-        self.x = x
-        self.y = y
-        self.reverse_engineer_value()
-        self.propagate()
-
-    def resolve(self):
-        if self.is_resolved():
-            return self.x, self.y
-
-        for l in self.locations:
-            l.resolve()
-
-        return self.x, self.y
-
-    def __repr__(self) -> str:
-        return f"Composite {[l.name for l in self.locations]} - {self.x},{self.y}"
-
-
-locations = defaultdict(lambda: [])
-for line in data.strip().split("\n"):
-    found = re.findall(r"(\w+) is at (\d+),(\d+)", line)
-    if found:
-        name = found[0][0]
-        x = int(found[0][1])
-        y = int(found[0][2])
-        location = Location(name, x, y)
-        locations[name].append(location)
-        continue
-
-    found = re.findall(r"(\w+) is ([-+]\d+),([-+]\d+) from (\w+)", line)
-    if found:
-        name = found[0][0]
-        dx = int(found[0][1])
-        dy = int(found[0][2])
-        ref = found[0][3]
-        location = RefLocation(name, dx, dy, ref)
-        locations[found[0][0]].append(location)
-        continue
-
-    found = re.findall(r"(\w+) is between (\w+) and (\w+)", line)
-    if found:
-        name = found[0][0]
-        ref1 = found[0][1]
-        ref2 = found[0][2]
-        location = BetweenLocation(name, ref1, ref2)
-        locations[name].append(location)
-        continue
+    return facts
 
 
 def part1():
-    print(locations["SHOVEL"][0].resolve())
+    print(where_is("SHOVEL"))
 
 
 def part2():
-    print(locations["X"][0].resolve())
+    print(where_is("X"))
 
 
 part1()
-# part2()
+part2()
